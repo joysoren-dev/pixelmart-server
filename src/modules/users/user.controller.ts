@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as userService from "./user.service";
+import { getParam } from "../../utils/params";
 
 export const getMe = async (
   req: AuthenticatedRequest,
@@ -72,7 +73,7 @@ export const toggleWishlist = async (
   try {
     const result = await userService.toggleWishlist(
       req.user!.id,
-      req.params.productId,
+      getParam(req.params.productId),
     );
     if (!result) {
       res

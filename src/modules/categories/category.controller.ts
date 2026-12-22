@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as categoryService from "./category.service";
+import { getParam } from "../../utils/params";
 
 export const getCategories = async (
   req: AuthenticatedRequest,
@@ -48,7 +49,7 @@ export const updateCategory = async (
 ) => {
   try {
     const updated = await categoryService.updateCategory(
-      req.params.id,
+      getParam(req.params.id),
       req.body ?? {},
     );
     if (!updated) {
@@ -67,7 +68,9 @@ export const deleteCategory = async (
   next: NextFunction,
 ) => {
   try {
-    const deleted = await categoryService.deleteCategory(req.params.id);
+    const deleted = await categoryService.deleteCategory(
+      getParam(req.params.id),
+    );
     if (!deleted) {
       res.status(404).json({ success: false, message: "Category not found" });
       return;

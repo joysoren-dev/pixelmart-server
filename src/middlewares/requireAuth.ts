@@ -2,11 +2,15 @@ import { Request, Response, NextFunction } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { getAuth } from "../lib/auth";
 
+export type UserRole = "buyer" | "seller" | "admin";
+
 export interface AuthenticatedRequest extends Request {
   user?: {
     id: string;
     email: string;
     name: string;
+    role?: UserRole | string;
+    status?: string;
   };
   session?: {
     id: string;
@@ -34,10 +38,17 @@ export const requireAuth = async (
       return;
     }
 
+    const rawUser = sessionData.user as typeof sessionData.user & {
+      role?: UserRole | string;
+      status?: string;
+    };
+
     req.user = {
-      id: sessionData.user.id,
-      email: sessionData.user.email,
-      name: sessionData.user.name,
+      id: rawUser.id,
+      email: rawUser.email,
+      name: rawUser.name,
+      role: rawUser.role,
+      status: rawUser.status,
     };
 
     req.session = {

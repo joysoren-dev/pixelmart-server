@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as adminService from "./admin.service";
+import { getParam } from "../../utils/params";
 
 export const stats = async (
   _req: AuthenticatedRequest,
@@ -44,7 +45,10 @@ export const changeUserRole = async (
       return;
     }
 
-    const updated = await adminService.updateUserRole(req.params.id, role);
+    const updated = await adminService.updateUserRole(
+      getParam(req.params.id),
+      role,
+    );
     if (!updated) {
       res.status(404).json({ success: false, message: "User not found" });
       return;
@@ -67,7 +71,10 @@ export const changeUserStatus = async (
       return;
     }
 
-    const updated = await adminService.updateUserStatus(req.params.id, status);
+    const updated = await adminService.updateUserStatus(
+      getParam(req.params.id),
+      status,
+    );
     if (!updated) {
       res.status(404).json({ success: false, message: "User not found" });
       return;
@@ -86,17 +93,15 @@ export const handleSellerApplication = async (
   try {
     const { decision } = req.body ?? {};
     if (!["approved", "rejected"].includes(decision)) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "decision must be 'approved' or 'rejected'",
-        });
+      res.status(400).json({
+        success: false,
+        message: "decision must be 'approved' or 'rejected'",
+      });
       return;
     }
 
     const updated = await adminService.reviewSellerApplication(
-      req.params.userId,
+      getParam(req.params.userId),
       decision,
     );
     if (!updated) {
@@ -139,7 +144,7 @@ export const changeProductStatus = async (
     }
 
     const updated = await adminService.updateProductStatus(
-      req.params.id,
+      getParam(req.params.id),
       status,
       rejectionReason,
     );
@@ -161,17 +166,15 @@ export const moderateReview = async (
   try {
     const { isRemovedByAdmin, moderationReason } = req.body ?? {};
     if (typeof isRemovedByAdmin !== "boolean") {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "isRemovedByAdmin boolean is required",
-        });
+      res.status(400).json({
+        success: false,
+        message: "isRemovedByAdmin boolean is required",
+      });
       return;
     }
 
     const updated = await adminService.moderateReview(
-      req.params.id,
+      getParam(req.params.id),
       isRemovedByAdmin,
       moderationReason,
     );

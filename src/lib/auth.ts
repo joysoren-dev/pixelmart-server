@@ -3,14 +3,12 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { getDB } from "../config/db";
 import { env } from "../config/env";
 
-let authInstance: ReturnType<typeof betterAuth> | null = null;
+type BetterAuthInstance = ReturnType<typeof createBetterAuthInstance>;
 
-export const getAuth = () => {
-  if (authInstance) return authInstance;
-
+const createBetterAuthInstance = () => {
   const db = getDB();
 
-  authInstance = betterAuth({
+  return betterAuth({
     database: mongodbAdapter(db),
     secret: env.betterAuthSecret,
     baseURL: env.betterAuthUrl,
@@ -19,6 +17,12 @@ export const getAuth = () => {
     },
     trustedOrigins: ["http://localhost:3000"],
   });
+};
 
+let authInstance: BetterAuthInstance | null = null;
+
+export const getAuth = (): BetterAuthInstance => {
+  if (authInstance) return authInstance;
+  authInstance = createBetterAuthInstance();
   return authInstance;
 };

@@ -2,6 +2,7 @@ import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as productService from "./product.service";
 import { ProductQuery } from "./product.type";
+import { getParam } from "../../utils/params";
 
 export const getProducts = async (
   req: AuthenticatedRequest,
@@ -79,7 +80,9 @@ export const getProduct = async (
   next: NextFunction,
 ) => {
   try {
-    const product = await productService.getProductById(req.params.id);
+    const product = await productService.getProductById(
+      getParam(req.params.id),
+    );
     if (!product) {
       res.status(404).json({ success: false, message: "Product not found" });
       return;
@@ -155,7 +158,7 @@ export const updateProduct = async (
 ) => {
   try {
     const result = await productService.updateProduct(
-      req.params.id,
+      getParam(req.params.id),
       req.body ?? {},
       req.user!.id,
       req.user?.role ?? "buyer",
@@ -185,7 +188,7 @@ export const deleteProduct = async (
 ) => {
   try {
     const result = await productService.deleteProduct(
-      req.params.id,
+      getParam(req.params.id),
       req.user!.id,
       req.user?.role ?? "buyer",
     );

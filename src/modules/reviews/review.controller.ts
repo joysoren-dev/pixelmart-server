@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as reviewService from "./review.service";
+import { getParam } from "../../utils/params";
 
 export const homeReviews = async (
   _req: AuthenticatedRequest,
@@ -21,7 +22,9 @@ export const productReviews = async (
   next: NextFunction,
 ) => {
   try {
-    const data = await reviewService.getProductReviews(req.params.productId);
+    const data = await reviewService.getProductReviews(
+      getParam(req.params.productId),
+    );
     res.json({ success: true, data });
   } catch (error) {
     next(error);
@@ -93,7 +96,7 @@ export const updateReview = async (
 ) => {
   try {
     const result = await reviewService.updateReview(
-      req.params.id,
+      getParam(req.params.id),
       req.user!.id,
       req.body ?? {},
     );
@@ -120,7 +123,7 @@ export const deleteReview = async (
 ) => {
   try {
     const result = await reviewService.deleteReview(
-      req.params.id,
+      getParam(req.params.id),
       req.user!.id,
       req.user?.role ?? "buyer",
     );

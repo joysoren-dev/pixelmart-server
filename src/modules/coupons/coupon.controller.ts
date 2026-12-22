@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as couponService from "./coupon.service";
+import { getParam } from "../../utils/params";
 
 export const getCoupons = async (
   _req: AuthenticatedRequest,
@@ -55,12 +56,10 @@ export const validateCoupon = async (
   try {
     const { code, subtotal } = req.body ?? {};
     if (!code || typeof subtotal !== "number") {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "code and numeric subtotal are required",
-        });
+      res.status(400).json({
+        success: false,
+        message: "code and numeric subtotal are required",
+      });
       return;
     }
 
@@ -77,7 +76,7 @@ export const deleteCoupon = async (
   next: NextFunction,
 ) => {
   try {
-    const deleted = await couponService.deleteCoupon(req.params.id);
+    const deleted = await couponService.deleteCoupon(getParam(req.params.id));
     if (!deleted) {
       res.status(404).json({ success: false, message: "Coupon not found" });
       return;

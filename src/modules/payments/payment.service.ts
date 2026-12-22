@@ -111,7 +111,6 @@ export const createCheckoutSession = async (
   const stripe = getStripe();
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
-    payment_method_types: ["card"],
     line_items: [
       {
         price_data: {
@@ -180,7 +179,7 @@ export const verifyCheckoutSession = async (
   const productsCol = db.collection("products");
 
   const order = await ordersCol.findOne({
-    _id: new ObjectId(orderId) as unknown as string,
+    _id: new ObjectId(orderId) as unknown as Order["_id"],
     buyerId,
   });
 
@@ -193,7 +192,7 @@ export const verifyCheckoutSession = async (
   if (order.orderStatus !== "completed") {
     const now = new Date();
     await ordersCol.updateOne(
-      { _id: new ObjectId(orderId) as unknown as string },
+      { _id: new ObjectId(orderId) as unknown as Order["_id"] },
       { $set: { orderStatus: "completed", updatedAt: now } },
     );
 
@@ -214,7 +213,7 @@ export const verifyCheckoutSession = async (
     for (const item of order.items) {
       if (ObjectId.isValid(item.productId)) {
         await productsCol.updateOne(
-          { _id: new ObjectId(item.productId) as unknown as string },
+          { _id: new ObjectId(item.productId) },
           { $inc: { totalSales: 1 } },
         );
       }

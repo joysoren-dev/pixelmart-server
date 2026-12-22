@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db";
-import { BecomeSellerInput, UpdateProfileInput } from "./user.types";
+import { BecomeSellerInput, UpdateProfileInput } from "./users.types";
 
 const getUsersCollection = () => getDB().collection("users");
 const getProductsCollection = () => getDB().collection("products");

@@ -1,6 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as orderService from "./order.service";
+import { getParam } from "../../utils/params";
 
 export const myPurchases = async (
   req: AuthenticatedRequest,
@@ -53,7 +54,8 @@ export const downloadPurchasedProduct = async (
   next: NextFunction,
 ) => {
   try {
-    const { id, productId } = req.params;
+    const id = getParam(req.params.id);
+    const productId = getParam(req.params.productId);
     const allowed = await orderService.verifyProductPurchase(
       id,
       productId,

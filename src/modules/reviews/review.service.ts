@@ -24,7 +24,7 @@ const recalculateProductRating = async (productId: string) => {
       : 0;
 
   await getProductsCollection().updateOne(
-    { _id: new ObjectId(productId) as unknown as string },
+    { _id: new ObjectId(productId) },
     { $set: { averageRating, reviewCount, updatedAt: new Date() } },
   );
 };
@@ -79,7 +79,7 @@ export const createReview = async (
   }
 
   const product = await getProductsCollection().findOne({
-    _id: new ObjectId(input.productId) as unknown as string,
+    _id: new ObjectId(input.productId),
   });
   if (!product) {
     const err = new Error("Product not found") as Error & {
@@ -149,7 +149,7 @@ export const updateReview = async (
   if (!ObjectId.isValid(id)) return { status: "not_found" as const };
 
   const existing = await getReviewsCollection().findOne({
-    _id: new ObjectId(id) as unknown as string,
+    _id: new ObjectId(id) as unknown as Review["_id"],
   });
   if (!existing) return { status: "not_found" as const };
   if (existing.buyerId !== buyerId) return { status: "forbidden" as const };
@@ -161,7 +161,7 @@ export const updateReview = async (
   if (input.comment !== undefined) updateFields.comment = input.comment.trim();
 
   const updated = await getReviewsCollection().findOneAndUpdate(
-    { _id: new ObjectId(id) as unknown as string },
+    { _id: new ObjectId(id) as unknown as Review["_id"] },
     { $set: updateFields },
     { returnDocument: "after" },
   );
@@ -178,14 +178,14 @@ export const deleteReview = async (
   if (!ObjectId.isValid(id)) return { status: "not_found" as const };
 
   const existing = await getReviewsCollection().findOne({
-    _id: new ObjectId(id) as unknown as string,
+    _id: new ObjectId(id) as unknown as Review["_id"],
   });
   if (!existing) return { status: "not_found" as const };
   if (role !== "admin" && existing.buyerId !== buyerId)
     return { status: "forbidden" as const };
 
   await getReviewsCollection().deleteOne({
-    _id: new ObjectId(id) as unknown as string,
+    _id: new ObjectId(id) as unknown as Review["_id"],
   });
   await recalculateProductRating(existing.productId);
   return { status: "ok" as const };
