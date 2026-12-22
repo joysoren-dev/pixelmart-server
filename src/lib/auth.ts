@@ -29,6 +29,13 @@ export const getAuth = async (): Promise<BetterAuthInstance> => {
       "https://pixelmart-server-wine.vercel.app",
       env.clientUrl,
     ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i),
+    advanced: {
+      defaultCookieAttributes: {
+        sameSite: "none",
+        secure: true,
+        httpOnly: true,
+      },
+    },
   });
 
   return authInstance;
