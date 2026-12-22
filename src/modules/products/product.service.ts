@@ -1,10 +1,11 @@
-import { ObjectId } from "mongodb";
+import { Filter, ObjectId } from "mongodb";
 import { getDB } from "../../config/db";
 import {
   CreateProductInput,
   Product,
+  ProductQuery,
   UpdateProductInput,
-} from "./product.types";
+} from "./product.type";
 
 const getProductsCollection = () => getDB().collection<Product>("products");
 
@@ -16,8 +17,109 @@ const toSlug = (text: string): string =>
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-");
 
-export const listProducts = async () => {
-  return getProductsCollection().find({}).sort({ createdAt: -1 }).toArray();
+export const listProducts = async (query: ProductQuery = {}) => {
+  const filter: Filter<Product> = { status: "approved" };
+
+  if (query.search?.trim()) {
+    const regex = new RegExp(query.search.trim(), "i");
+    filter.$or = [
+      { title: regex },
+      { shortDescription: regex },
+      { description: regex },
+      { category: regex },
+      { tags: regex },
+    ];
+  }
+
+  if (query.category?.trim()) {
+    const cat = query.category.trim();
+    filter.$and = [
+      ...(filter.$and ?? []),
+      { $or: [{ category: cat }, { categoryId: cat }] },
+    ];
+  }
+
+  if (query.fileType?.trim()) {
+    filter.fileType = query.fileType.trim().toLowerCase();
+  }
+
+  if (query.rating !== undefined && !Number.isNaN(query.rating)) {
+    filter.averageRating = { $gte: query.rating };
+  }
+
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    const priceFilter: Record<string, number> = {};
+    if (query.minPrice !== undefined && !Number.isNaN(query.minPrice)) {
+      priceFilter.$gte = query.minPrice;
+    }
+    if (query.maxPrice !== undefined && !Number.isNaN(query.maxPrice)) {
+      priceFilter.$lte = query.maxPrice;
+    }
+    if (Object.keys(priceFilter).length > 0) {
+      filter.price = priceFilter;
+    }
+  }
+
+  let sort: Record<string, 1 | -1> = { createdAt: -1 };
+  switch (query.sort) {
+    case "price_asc":
+      sort = { price: 1 };
+      break;
+    case "price_desc":
+      sort = { price: -1 };
+      break;
+    case "popular":
+      sort = { totalSales: -1, createdAt: -1 };
+      break;
+    case "rating":
+      sort = { averageRating: -1, reviewCount: -1 };
+      break;
+    default:
+      sort = { createdAt: -1 };
+  }
+
+  const page = Math.max(1, query.page ?? 1);
+  const limit = Math.min(50, Math.max(1, query.limit ?? 12));
+  const skip = (page - 1) * limit;
+
+  const col = getProductsCollection();
+  const [items, total] = await Promise.all([
+    col.find(filter).sort(sort).skip(skip).limit(limit).toArray(),
+    col.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
+    },
+  };
+};
+
+export const getFeaturedProducts = async () => {
+  return getProductsCollection()
+    .find({ status: "approved" })
+    .sort({ averageRating: -1, totalSales: -1, createdAt: -1 })
+    .limit(6)
+    .toArray();
+};
+
+export const getTrendingProducts = async () => {
+  return getProductsCollection()
+    .find({ status: "approved" })
+    .sort({ totalSales: -1, createdAt: -1 })
+    .limit(10)
+    .toArray();
+};
+
+export const getSellerProducts = async (sellerId: string) => {
+  return getProductsCollection()
+    .find({ $or: [{ sellerId }, { createdBy: sellerId }] })
+    .sort({ createdAt: -1 })
+    .toArray();
 };
 
 export const getProductById = async (id: string) => {
@@ -33,14 +135,24 @@ export const createProduct = async (
 ) => {
   const now = new Date();
   const doc: Omit<Product, "_id"> = {
+    sellerId: userId,
+    createdBy: userId,
+    categoryId: input.categoryId?.trim(),
     title: input.title.trim(),
     slug: `${toSlug(input.title)}-${Date.now().toString(36)}`,
+    shortDescription: input.shortDescription?.trim() ?? "",
     description: input.description.trim(),
     price: input.price,
+    discountPrice: input.discountPrice,
     stock: input.stock,
     category: input.category.trim(),
+    fileType: input.fileType?.trim().toLowerCase(),
+    tags: input.tags?.map((t) => t.trim()).filter(Boolean) ?? [],
     imageUrl: input.imageUrl?.trim(),
-    createdBy: userId,
+    status: "pending",
+    totalSales: 0,
+    averageRating: 0,
+    reviewCount: 0,
     createdAt: now,
     updatedAt: now,
   };
@@ -49,36 +161,76 @@ export const createProduct = async (
   return { _id: result.insertedId, ...doc };
 };
 
-export const updateProduct = async (id: string, input: UpdateProductInput) => {
-  if (!ObjectId.isValid(id)) return null;
+export const updateProduct = async (
+  id: string,
+  input: UpdateProductInput,
+  userId: string,
+  role: string,
+) => {
+  if (!ObjectId.isValid(id)) return { status: "not_found" as const };
+
+  const existing = await getProductById(id);
+  if (!existing) return { status: "not_found" as const };
+
+  const ownerId = existing.sellerId || existing.createdBy;
+  if (role !== "admin" && ownerId !== userId) {
+    return { status: "forbidden" as const };
+  }
 
   const updateFields: Partial<Product> & { updatedAt: Date } = {
     updatedAt: new Date(),
   };
 
   if (input.title !== undefined) updateFields.title = input.title.trim();
+  if (input.shortDescription !== undefined)
+    updateFields.shortDescription = input.shortDescription.trim();
   if (input.description !== undefined)
     updateFields.description = input.description.trim();
   if (input.price !== undefined) updateFields.price = input.price;
+  if (input.discountPrice !== undefined)
+    updateFields.discountPrice = input.discountPrice;
   if (input.stock !== undefined) updateFields.stock = input.stock;
   if (input.category !== undefined)
     updateFields.category = input.category.trim();
+  if (input.categoryId !== undefined)
+    updateFields.categoryId = input.categoryId.trim();
+  if (input.fileType !== undefined)
+    updateFields.fileType = input.fileType.trim().toLowerCase();
+  if (input.tags !== undefined) updateFields.tags = input.tags;
   if (input.imageUrl !== undefined)
     updateFields.imageUrl = input.imageUrl.trim();
 
-  const result = await getProductsCollection().findOneAndUpdate(
+  if (role !== "admin") {
+    updateFields.status = "pending";
+    updateFields.rejectionReason = undefined;
+  }
+
+  const updated = await getProductsCollection().findOneAndUpdate(
     { _id: new ObjectId(id) as unknown as string },
     { $set: updateFields },
     { returnDocument: "after" },
   );
 
-  return result;
+  return { status: "ok" as const, data: updated };
 };
 
-export const deleteProduct = async (id: string) => {
-  if (!ObjectId.isValid(id)) return false;
-  const result = await getProductsCollection().deleteOne({
+export const deleteProduct = async (
+  id: string,
+  userId: string,
+  role: string,
+) => {
+  if (!ObjectId.isValid(id)) return { status: "not_found" as const };
+
+  const existing = await getProductById(id);
+  if (!existing) return { status: "not_found" as const };
+
+  const ownerId = existing.sellerId || existing.createdBy;
+  if (role !== "admin" && ownerId !== userId) {
+    return { status: "forbidden" as const };
+  }
+
+  await getProductsCollection().deleteOne({
     _id: new ObjectId(id) as unknown as string,
   });
-  return result.deletedCount > 0;
+  return { status: "ok" as const };
 };

@@ -1,23 +1,83 @@
-import { Response } from "express";
+import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as productService from "./product.service";
+import { ProductQuery } from "./product.type";
 
 export const getProducts = async (
-  _req: AuthenticatedRequest,
+  req: AuthenticatedRequest,
   res: Response,
+  next: NextFunction,
 ) => {
   try {
-    const products = await productService.listProducts();
-    res.json({ success: true, data: products });
+    const query: ProductQuery = {
+      search:
+        typeof req.query.search === "string" ? req.query.search : undefined,
+      category:
+        typeof req.query.category === "string" ? req.query.category : undefined,
+      fileType:
+        typeof req.query.fileType === "string" ? req.query.fileType : undefined,
+      sort:
+        typeof req.query.sort === "string"
+          ? (req.query.sort as ProductQuery["sort"])
+          : undefined,
+      minPrice: req.query.minPrice ? Number(req.query.minPrice) : undefined,
+      maxPrice: req.query.maxPrice ? Number(req.query.maxPrice) : undefined,
+      rating: req.query.rating ? Number(req.query.rating) : undefined,
+      page: req.query.page ? Number(req.query.page) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+    };
+
+    const result = await productService.listProducts(query);
+    res.json({ success: true, ...result });
   } catch (error) {
-    console.error("Error fetching products:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to fetch products" });
+    next(error);
   }
 };
 
-export const getProduct = async (req: AuthenticatedRequest, res: Response) => {
+export const getFeaturedProducts = async (
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const data = await productService.getFeaturedProducts();
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getTrendingProducts = async (
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const data = await productService.getTrendingProducts();
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getMyProducts = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const data = await productService.getSellerProducts(req.user!.id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getProduct = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
     const product = await productService.getProductById(req.params.id);
     if (!product) {
@@ -26,20 +86,29 @@ export const getProduct = async (req: AuthenticatedRequest, res: Response) => {
     }
     res.json({ success: true, data: product });
   } catch (error) {
-    console.error("Error fetching product:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to fetch product" });
+    next(error);
   }
 };
 
 export const createProduct = async (
   req: AuthenticatedRequest,
   res: Response,
+  next: NextFunction,
 ) => {
   try {
-    const { title, description, price, stock, category, imageUrl } =
-      req.body ?? {};
+    const {
+      title,
+      shortDescription,
+      description,
+      price,
+      discountPrice,
+      stock,
+      category,
+      categoryId,
+      fileType,
+      tags,
+      imageUrl,
+    } = req.body ?? {};
 
     if (
       !title ||
@@ -56,58 +125,84 @@ export const createProduct = async (
       return;
     }
 
-    const userId = req.user!.id;
     const product = await productService.createProduct(
-      { title, description, price, stock, category, imageUrl },
-      userId,
+      {
+        title,
+        shortDescription,
+        description,
+        price,
+        discountPrice,
+        stock,
+        category,
+        categoryId,
+        fileType,
+        tags,
+        imageUrl,
+      },
+      req.user!.id,
     );
 
     res.status(201).json({ success: true, data: product });
   } catch (error) {
-    console.error("Error creating product:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to create product" });
+    next(error);
   }
 };
 
 export const updateProduct = async (
   req: AuthenticatedRequest,
   res: Response,
+  next: NextFunction,
 ) => {
   try {
-    const updated = await productService.updateProduct(
+    const result = await productService.updateProduct(
       req.params.id,
       req.body ?? {},
+      req.user!.id,
+      req.user?.role ?? "buyer",
     );
-    if (!updated) {
+
+    if (result.status === "not_found") {
       res.status(404).json({ success: false, message: "Product not found" });
       return;
     }
-    res.json({ success: true, data: updated });
+    if (result.status === "forbidden") {
+      res
+        .status(403)
+        .json({ success: false, message: "Forbidden: not product owner" });
+      return;
+    }
+
+    res.json({ success: true, data: result.data });
   } catch (error) {
-    console.error("Error updating product:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to update product" });
+    next(error);
   }
 };
 
 export const deleteProduct = async (
   req: AuthenticatedRequest,
   res: Response,
+  next: NextFunction,
 ) => {
   try {
-    const deleted = await productService.deleteProduct(req.params.id);
-    if (!deleted) {
+    const result = await productService.deleteProduct(
+      req.params.id,
+      req.user!.id,
+      req.user?.role ?? "buyer",
+    );
+
+    if (result.status === "not_found") {
       res.status(404).json({ success: false, message: "Product not found" });
       return;
     }
+    if (result.status === "forbidden") {
+      res
+        .status(403)
+        .json({ success: false, message: "Forbidden: not product owner" });
+      return;
+    }
+
     res.json({ success: true, message: "Product deleted" });
   } catch (error) {
-    console.error("Error deleting product:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to delete product" });
+    next(error);
   }
 };
