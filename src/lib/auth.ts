@@ -1,6 +1,8 @@
 import { getDB } from "../config/db";
 import { env } from "../config/env";
 
+const dynamicImport = new Function("specifier", "return import(specifier)");
+
 type BetterAuthInstance = any;
 
 let authInstance: BetterAuthInstance | null = null;
@@ -9,8 +11,8 @@ export const getAuth = async (): Promise<BetterAuthInstance> => {
   if (authInstance) return authInstance;
 
   const [{ betterAuth }, { mongodbAdapter }] = await Promise.all([
-    import("better-auth"),
-    import("better-auth/adapters/mongodb"),
+    dynamicImport("better-auth"),
+    dynamicImport("better-auth/adapters/mongodb"),
   ]);
 
   const db = getDB();
@@ -25,7 +27,8 @@ export const getAuth = async (): Promise<BetterAuthInstance> => {
     trustedOrigins: [
       "http://localhost:3000",
       "https://pixelmart-server-wine.vercel.app",
-    ],
+      env.clientUrl,
+    ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i),
   });
 
   return authInstance;

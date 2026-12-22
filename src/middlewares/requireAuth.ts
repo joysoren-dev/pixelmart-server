@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { getAuth } from "../lib/auth";
 
+const dynamicImport = new Function("specifier", "return import(specifier)");
+
 export type UserRole = "buyer" | "seller" | "admin";
 
 export interface AuthenticatedRequest extends Request {
@@ -25,7 +27,7 @@ export const requireAuth = async (
 ): Promise<void> => {
   try {
     const auth = await getAuth();
-    const { fromNodeHeaders } = await import("better-auth/node");
+    const { fromNodeHeaders } = await dynamicImport("better-auth/node");
     const sessionData = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });

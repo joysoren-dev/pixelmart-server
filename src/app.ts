@@ -13,6 +13,8 @@ import reviewRoutes from "./modules/reviews/review.routes";
 import userRoutes from "./modules/users/user.routes";
 import { errorHandler } from "./middlewares/errorHandler";
 
+const dynamicImport = new Function("specifier", "return import(specifier)");
+
 const app = express();
 
 app.use(
@@ -25,7 +27,7 @@ app.use(
 app.all("/api/auth/{*splat}", async (req, res, next) => {
   try {
     const auth = await getAuth();
-    const { toNodeHandler } = await import("better-auth/node");
+    const { toNodeHandler } = await dynamicImport("better-auth/node");
     return await toNodeHandler(auth)(req, res);
   } catch (error) {
     next(error);
