@@ -2,6 +2,7 @@
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./lib/auth";
+import productRoutes from "./modules/products/product.routes";
 
 const app = express();
 
@@ -22,5 +23,7 @@ app.use(express.json());
 app.get("/api/health", (_req, res) => {
   res.json({ success: true, message: "PixelMart API is healthy" });
 });
+
+app.use("/api/products", productRoutes);
 
 export default app;
