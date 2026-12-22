@@ -1,6 +1,5 @@
 ﻿import express from "express";
 import cors from "cors";
-import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./lib/auth";
 import { env } from "./config/env";
 import adminRoutes from "./modules/admin/admin.routes";
@@ -23,9 +22,14 @@ app.use(
   }),
 );
 
-app.all("/api/auth/{*splat}", (req, res, next) => {
-  const auth = getAuth();
-  return toNodeHandler(auth)(req, res).catch(next);
+app.all("/api/auth/{*splat}", async (req, res, next) => {
+  try {
+    const auth = await getAuth();
+    const { toNodeHandler } = await import("better-auth/node");
+    return await toNodeHandler(auth)(req, res);
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use(express.json());

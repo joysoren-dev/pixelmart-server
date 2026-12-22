@@ -1,28 +1,32 @@
-import { betterAuth } from "better-auth";
-import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { getDB } from "../config/db";
 import { env } from "../config/env";
 
-type BetterAuthInstance = ReturnType<typeof createBetterAuthInstance>;
+type BetterAuthInstance = any;
 
-const createBetterAuthInstance = () => {
+let authInstance: BetterAuthInstance | null = null;
+
+export const getAuth = async (): Promise<BetterAuthInstance> => {
+  if (authInstance) return authInstance;
+
+  const [{ betterAuth }, { mongodbAdapter }] = await Promise.all([
+    import("better-auth"),
+    import("better-auth/adapters/mongodb"),
+  ]);
+
   const db = getDB();
 
-  return betterAuth({
+  authInstance = betterAuth({
     database: mongodbAdapter(db),
     secret: env.betterAuthSecret,
     baseURL: env.betterAuthUrl,
     emailAndPassword: {
       enabled: true,
     },
-    trustedOrigins: ["http://localhost:3000"],
+    trustedOrigins: [
+      "http://localhost:3000",
+      "https://pixelmart-server-wine.vercel.app",
+    ],
   });
-};
 
-let authInstance: BetterAuthInstance | null = null;
-
-export const getAuth = (): BetterAuthInstance => {
-  if (authInstance) return authInstance;
-  authInstance = createBetterAuthInstance();
   return authInstance;
 };

@@ -1,5 +1,4 @@
 import { Request, Response, NextFunction } from "express";
-import { fromNodeHeaders } from "better-auth/node";
 import { getAuth } from "../lib/auth";
 
 export type UserRole = "buyer" | "seller" | "admin";
@@ -25,7 +24,8 @@ export const requireAuth = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const auth = getAuth();
+    const auth = await getAuth();
+    const { fromNodeHeaders } = await import("better-auth/node");
     const sessionData = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });
