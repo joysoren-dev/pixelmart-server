@@ -1,24 +1,26 @@
-﻿import express, { Application, Request, Response } from "express";
+﻿import express from "express";
 import cors from "cors";
-import cookieParser from "cookie-parser";
-import { env } from "./config/env";
+import { toNodeHandler } from "better-auth/node";
+import { getAuth } from "./lib/auth";
 
-const app: Application = express();
+const app = express();
 
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin: ["http://localhost:3000"],
     credentials: true,
-  })
+  }),
 );
-app.use(cookieParser());
+
+app.all("/api/auth/{*splat}", (req, res, next) => {
+  const auth = getAuth();
+  return toNodeHandler(auth)(req, res).catch(next);
+});
+
 app.use(express.json());
 
-app.get("/api/health", (_req: Request, res: Response) => {
-  res.status(200).json({
-    success: true,
-    message: "PixelMart server is running smoothly",
-  });
+app.get("/api/health", (_req, res) => {
+  res.json({ success: true, message: "PixelMart API is healthy" });
 });
 
 export default app;
