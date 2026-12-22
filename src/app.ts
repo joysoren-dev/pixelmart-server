@@ -4,6 +4,7 @@ import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./lib/auth";
 import { env } from "./config/env";
 import adminRoutes from "./modules/admin/admin.routes";
+import aiRoutes from "./modules/ai/ai.routes";
 import categoryRoutes from "./modules/categories/category.routes";
 import couponRoutes from "./modules/coupons/coupon.routes";
 import orderRoutes from "./modules/orders/order.routes";
@@ -34,6 +35,7 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.use("/api/admin", adminRoutes);
+app.use("/api/ai", aiRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/orders", orderRoutes);

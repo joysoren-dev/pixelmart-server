@@ -1,186 +1,31 @@
-import { Response, NextFunction } from "express";
-import { AuthenticatedRequest } from "../../middlewares/requireAuth";
-import * as adminService from "./admin.service";
+import { Router } from "express";
+import { requireAuth } from "../../middlewares/requireAuth";
+import { verifyActiveUser } from "../../middlewares/verifyActiveUser";
+import { verifyRole } from "../../middlewares/verifyRole";
+import {
+  changeProductStatus,
+  changeUserRole,
+  changeUserStatus,
+  getProducts,
+  getUsers,
+  handleSellerApplication,
+  moderateReview,
+  stats,
+} from "./admin.controller";
 
-export const stats = async (
-  _req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const data = await adminService.getAdminStats();
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-};
+const router = Router();
 
-export const getUsers = async (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const role =
-      typeof req.query.role === "string" ? req.query.role : undefined;
-    const status =
-      typeof req.query.status === "string" ? req.query.status : undefined;
-    const data = await adminService.listUsers(role, status);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-};
+router.use(requireAuth, verifyActiveUser, verifyRole("admin"));
 
-export const changeUserRole = async (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const { role } = req.body ?? {};
-    if (!["buyer", "seller", "admin"].includes(role)) {
-      res.status(400).json({ success: false, message: "Invalid role" });
-      return;
-    }
+router.get("/stats", stats);
+router.get("/users", getUsers);
+router.patch("/users/:id/role", changeUserRole);
+router.patch("/users/:id/status", changeUserStatus);
+router.patch("/seller-applications/:userId", handleSellerApplication);
 
-    const updated = await adminService.updateUserRole(req.params.id, role);
-    if (!updated) {
-      res.status(404).json({ success: false, message: "User not found" });
-      return;
-    }
-    res.json({ success: true, data: updated });
-  } catch (error) {
-    next(error);
-  }
-};
+router.get("/products", getProducts);
+router.patch("/products/:id/status", changeProductStatus);
 
-export const changeUserStatus = async (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const { status } = req.body ?? {};
-    if (!["active", "blocked"].includes(status)) {
-      res.status(400).json({ success: false, message: "Invalid status" });
-      return;
-    }
+router.patch("/reviews/:id/moderate", moderateReview);
 
-    const updated = await adminService.updateUserStatus(req.params.id, status);
-    if (!updated) {
-      res.status(404).json({ success: false, message: "User not found" });
-      return;
-    }
-    res.json({ success: true, data: updated });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const handleSellerApplication = async (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const { decision } = req.body ?? {};
-    if (!["approved", "rejected"].includes(decision)) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "decision must be 'approved' or 'rejected'",
-        });
-      return;
-    }
-
-    const updated = await adminService.reviewSellerApplication(
-      req.params.userId,
-      decision,
-    );
-    if (!updated) {
-      res.status(404).json({ success: false, message: "User not found" });
-      return;
-    }
-    res.json({ success: true, data: updated });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const getProducts = async (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const status =
-      typeof req.query.status === "string" ? req.query.status : undefined;
-    const data = await adminService.listAllProducts(status);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const changeProductStatus = async (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const { status, rejectionReason } = req.body ?? {};
-    if (!["pending", "approved", "rejected", "archived"].includes(status)) {
-      res
-        .status(400)
-        .json({ success: false, message: "Invalid product status" });
-      return;
-    }
-
-    const updated = await adminService.updateProductStatus(
-      req.params.id,
-      status,
-      rejectionReason,
-    );
-    if (!updated) {
-      res.status(404).json({ success: false, message: "Product not found" });
-      return;
-    }
-    res.json({ success: true, data: updated });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const moderateReview = async (
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const { isRemovedByAdmin, moderationReason } = req.body ?? {};
-    if (typeof isRemovedByAdmin !== "boolean") {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "isRemovedByAdmin boolean is required",
-        });
-      return;
-    }
-
-    const updated = await adminService.moderateReview(
-      req.params.id,
-      isRemovedByAdmin,
-      moderationReason,
-    );
-    if (!updated) {
-      res.status(404).json({ success: false, message: "Review not found" });
-      return;
-    }
-    res.json({ success: true, data: updated });
-  } catch (error) {
-    next(error);
-  }
-};
+export default router;
