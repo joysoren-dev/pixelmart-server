@@ -1,0 +1,180 @@
+import { ObjectId } from "mongodb";
+import { getDB } from "../../config/db";
+
+const buildUserFilter = (userId: string) =>
+  ObjectId.isValid(userId)
+    ? ({ $or: [{ _id: new ObjectId(userId) }, { id: userId }] } as Record<
+        string,
+        unknown
+      >)
+    : ({ id: userId } as Record<string, unknown>);
+
+export const getAdminStats = async () => {
+  const db = getDB();
+
+  const [
+    totalUsers,
+    totalSellers,
+    pendingSellerApps,
+    totalProducts,
+    pendingProducts,
+    totalOrders,
+    revenueAgg,
+  ] = await Promise.all([
+    db.collection("users").countDocuments({}),
+    db.collection("users").countDocuments({ role: "seller" }),
+    db
+      .collection("users")
+      .countDocuments({ "sellerApplication.status": "pending" }),
+    db.collection("products").countDocuments({}),
+    db.collection("products").countDocuments({ status: "pending" }),
+    db.collection("orders").countDocuments({ orderStatus: "completed" }),
+    db
+      .collection("orders")
+      .aggregate([
+        { $match: { orderStatus: "completed" } },
+        {
+          $group: {
+            _id: null,
+            totalRevenue: { $sum: "$finalAmount" },
+          },
+        },
+      ])
+      .toArray(),
+  ]);
+
+  const totalRevenue = Number((revenueAgg[0]?.totalRevenue ?? 0).toFixed(2));
+  const platformCommission = Number((totalRevenue * 0.1).toFixed(2));
+
+  return {
+    totalUsers,
+    totalSellers,
+    pendingSellerApps,
+    totalProducts,
+    pendingProducts,
+    totalOrders,
+    totalRevenue,
+    platformCommission,
+  };
+};
+
+export const listUsers = async (role?: string, status?: string) => {
+  const filter: Record<string, unknown> = {};
+  if (role) filter.role = role;
+  if (status) filter.status = status;
+
+  return getDB()
+    .collection("users")
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .toArray();
+};
+
+export const updateUserRole = async (
+  userId: string,
+  role: "buyer" | "seller" | "admin",
+) => {
+  return getDB()
+    .collection("users")
+    .findOneAndUpdate(
+      buildUserFilter(userId),
+      { $set: { role, updatedAt: new Date() } },
+      { returnDocument: "after" },
+    );
+};
+
+export const updateUserStatus = async (
+  userId: string,
+  status: "active" | "blocked",
+) => {
+  return getDB()
+    .collection("users")
+    .findOneAndUpdate(
+      buildUserFilter(userId),
+      { $set: { status, updatedAt: new Date() } },
+      { returnDocument: "after" },
+    );
+};
+
+export const reviewSellerApplication = async (
+  userId: string,
+  decision: "approved" | "rejected",
+) => {
+  const updateFields: Record<string, unknown> = {
+    "sellerApplication.status": decision,
+    "sellerApplication.reviewedAt": new Date(),
+    updatedAt: new Date(),
+  };
+
+  if (decision === "approved") {
+    updateFields.role = "seller";
+  }
+
+  return getDB()
+    .collection("users")
+    .findOneAndUpdate(
+      buildUserFilter(userId),
+      { $set: updateFields },
+      { returnDocument: "after" },
+    );
+};
+
+export const listAllProducts = async (status?: string) => {
+  const filter: Record<string, unknown> = {};
+  if (status) filter.status = status;
+
+  return getDB()
+    .collection("products")
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .toArray();
+};
+
+export const updateProductStatus = async (
+  productId: string,
+  status: "pending" | "approved" | "rejected" | "archived",
+  rejectionReason?: string,
+) => {
+  if (!ObjectId.isValid(productId)) return null;
+
+  const updateFields: Record<string, unknown> = {
+    status,
+    updatedAt: new Date(),
+  };
+
+  if (status === "rejected" && rejectionReason) {
+    updateFields.rejectionReason = rejectionReason.trim();
+  } else if (status === "approved") {
+    updateFields.rejectionReason = undefined;
+  }
+
+  return getDB()
+    .collection("products")
+    .findOneAndUpdate(
+      { _id: new ObjectId(productId) },
+      { $set: updateFields },
+      { returnDocument: "after" },
+    );
+};
+
+export const moderateReview = async (
+  reviewId: string,
+  isRemovedByAdmin: boolean,
+  moderationReason?: string,
+) => {
+  if (!ObjectId.isValid(reviewId)) return null;
+
+  return getDB()
+    .collection("reviews")
+    .findOneAndUpdate(
+      { _id: new ObjectId(reviewId) },
+      {
+        $set: {
+          isRemovedByAdmin,
+          moderationReason: moderationReason?.trim() ?? "",
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after" },
+    );
+};

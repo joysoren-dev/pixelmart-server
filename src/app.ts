@@ -3,6 +3,7 @@ import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./lib/auth";
 import { env } from "./config/env";
+import adminRoutes from "./modules/admin/admin.routes";
 import categoryRoutes from "./modules/categories/category.routes";
 import couponRoutes from "./modules/coupons/coupon.routes";
 import orderRoutes from "./modules/orders/order.routes";
@@ -32,6 +33,7 @@ app.get("/api/health", (_req, res) => {
   res.json({ success: true, message: "PixelMart API is healthy" });
 });
 
+app.use("/api/admin", adminRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/orders", orderRoutes);
