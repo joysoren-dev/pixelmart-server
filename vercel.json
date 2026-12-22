@@ -3,7 +3,7 @@
   "buildCommand": "npm run build",
   "functions": {
     "api/**/*.ts": {
-      "includeFiles": "node_modules/{better-auth,@better-auth,better-call}/**"
+      "includeFiles": "node_modules/{better-auth,@better-auth,better-call,@noble,jose}/**"
     }
   },
   "rewrites": [
