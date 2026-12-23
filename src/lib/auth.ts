@@ -27,6 +27,7 @@ export const getAuth = async (): Promise<BetterAuthInstance> => {
     trustedOrigins: [
       "http://localhost:3000",
       "https://pixelmart-server-wine.vercel.app",
+      "https://pixelmart-client-gamma.vercel.app",
       env.clientUrl,
     ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i),
     advanced: {
