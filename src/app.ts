@@ -17,12 +17,26 @@ const dynamicImport = new Function("specifier", "return import(specifier)");
 
 const app = express();
 
-app.use(
-  cors({
-    origin: [env.clientUrl],
-    credentials: true,
-  }),
-);
+const allowedOrigins = [
+  env.clientUrl,
+  "https://pixelmart-client-gamma.vercel.app",
+  "http://localhost:3000",
+].filter(Boolean);
+
+const corsOptions: cors.CorsOptions = {
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error("Not allowed by CORS"));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+app.use(cors(corsOptions));
+app.options("/{*splat}", cors(corsOptions));
 
 app.all("/api/auth/{*splat}", async (req, res, next) => {
   try {
@@ -30,6 +44,11 @@ app.all("/api/auth/{*splat}", async (req, res, next) => {
     const { toNodeHandler } = await dynamicImport("better-auth/node");
     return await toNodeHandler(auth)(req, res);
   } catch (error) {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+    }
     next(error);
   }
 });
