@@ -24,7 +24,7 @@ export const verifyActiveUser = async (
       : { id: userId };
 
     const userDoc = await db
-      .collection("users")
+      .collection("user")
       .findOne(filter as Record<string, unknown>);
     const status =
       (userDoc?.status as string | undefined) ?? req.user?.status ?? "active";

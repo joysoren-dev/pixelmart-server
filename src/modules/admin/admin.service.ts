@@ -1,6 +1,8 @@
 import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db";
 
+const USER_COLLECTION = "user";
+
 const buildUserFilter = (userId: string) =>
   ObjectId.isValid(userId)
     ? ({ $or: [{ _id: new ObjectId(userId) }, { id: userId }] } as Record<
@@ -21,10 +23,10 @@ export const getAdminStats = async () => {
     totalOrders,
     revenueAgg,
   ] = await Promise.all([
-    db.collection("users").countDocuments({}),
-    db.collection("users").countDocuments({ role: "seller" }),
+    db.collection(USER_COLLECTION).countDocuments({}),
+    db.collection(USER_COLLECTION).countDocuments({ role: "seller" }),
     db
-      .collection("users")
+      .collection(USER_COLLECTION)
       .countDocuments({ "sellerApplication.status": "pending" }),
     db.collection("products").countDocuments({}),
     db.collection("products").countDocuments({ status: "pending" }),
@@ -64,9 +66,24 @@ export const listUsers = async (role?: string, status?: string) => {
   if (status) filter.status = status;
 
   return getDB()
-    .collection("users")
+    .collection(USER_COLLECTION)
     .find(filter)
     .sort({ createdAt: -1 })
+    .toArray();
+};
+
+export const listSellerApplications = async (status?: string) => {
+  const filter: Record<string, unknown> = {
+    sellerApplication: { $exists: true },
+  };
+  if (status && status !== "all") {
+    filter["sellerApplication.status"] = status;
+  }
+
+  return getDB()
+    .collection(USER_COLLECTION)
+    .find(filter)
+    .sort({ "sellerApplication.submittedAt": -1, createdAt: -1 })
     .toArray();
 };
 
@@ -75,7 +92,7 @@ export const updateUserRole = async (
   role: "buyer" | "seller" | "admin",
 ) => {
   return getDB()
-    .collection("users")
+    .collection(USER_COLLECTION)
     .findOneAndUpdate(
       buildUserFilter(userId),
       { $set: { role, updatedAt: new Date() } },
@@ -88,7 +105,7 @@ export const updateUserStatus = async (
   status: "active" | "blocked",
 ) => {
   return getDB()
-    .collection("users")
+    .collection(USER_COLLECTION)
     .findOneAndUpdate(
       buildUserFilter(userId),
       { $set: { status, updatedAt: new Date() } },
@@ -111,7 +128,7 @@ export const reviewSellerApplication = async (
   }
 
   return getDB()
-    .collection("users")
+    .collection(USER_COLLECTION)
     .findOneAndUpdate(
       buildUserFilter(userId),
       { $set: updateFields },

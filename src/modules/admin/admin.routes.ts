@@ -7,6 +7,7 @@ import {
   changeUserRole,
   changeUserStatus,
   getProducts,
+  getSellerApplications,
   getUsers,
   handleSellerApplication,
   moderateReview,
@@ -21,6 +22,7 @@ router.get("/stats", stats);
 router.get("/users", getUsers);
 router.patch("/users/:id/role", changeUserRole);
 router.patch("/users/:id/status", changeUserStatus);
+router.get("/seller-applications", getSellerApplications);
 router.patch("/seller-applications/:userId", handleSellerApplication);
 
 router.get("/products", getProducts);

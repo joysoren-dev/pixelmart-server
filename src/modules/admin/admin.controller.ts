@@ -85,6 +85,21 @@ export const changeUserStatus = async (
   }
 };
 
+export const getSellerApplications = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const status =
+      typeof req.query.status === "string" ? req.query.status : undefined;
+    const data = await adminService.listSellerApplications(status);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const handleSellerApplication = async (
   req: AuthenticatedRequest,
   res: Response,
