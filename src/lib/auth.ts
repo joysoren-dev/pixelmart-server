@@ -21,6 +21,16 @@ export const getAuth = async (): Promise<BetterAuthInstance> => {
     database: mongodbAdapter(db),
     secret: env.betterAuthSecret,
     baseURL: env.betterAuthUrl,
+    user: {
+      additionalFields: {
+        role: {
+          type: "string",
+          required: false,
+          defaultValue: "buyer",
+          input: false,
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
     },
@@ -34,6 +44,7 @@ export const getAuth = async (): Promise<BetterAuthInstance> => {
       google: {
         clientId: process.env.GOOGLE_CLIENT_ID as string,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+        prompt: "select_account",
         allowDangerousEmailAccountLinking: true,
       },
     },
