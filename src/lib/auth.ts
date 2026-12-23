@@ -44,10 +44,12 @@ export const getAuth = async (): Promise<BetterAuthInstance> => {
       env.clientUrl,
     ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i),
     advanced: {
+      useSecureCookies: true,
       defaultCookieAttributes: {
         sameSite: "none",
         secure: true,
         httpOnly: true,
+        path: "/",
       },
     },
   });
