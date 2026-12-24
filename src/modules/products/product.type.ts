@@ -15,6 +15,7 @@ export interface Product {
   fileType?: string;
   tags?: string[];
   imageUrl?: string;
+  downloadUrl?: string;
   status: ProductStatus;
   rejectionReason?: string;
   totalSales: number;
@@ -37,6 +38,7 @@ export interface CreateProductInput {
   fileType?: string;
   tags?: string[];
   imageUrl?: string;
+  downloadUrl?: string;
 }
 
 export interface UpdateProductInput {
@@ -51,6 +53,7 @@ export interface UpdateProductInput {
   fileType?: string;
   tags?: string[];
   imageUrl?: string;
+  downloadUrl?: string;
 }
 
 export interface ProductQuery {
