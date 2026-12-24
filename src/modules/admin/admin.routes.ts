@@ -6,7 +6,11 @@ import {
   changeProductStatus,
   changeUserRole,
   changeUserStatus,
+  deleteProduct,
+  getOrders,
+  getPayments,
   getProducts,
+  getReviews,
   getSellerApplications,
   getUsers,
   handleSellerApplication,
@@ -27,7 +31,12 @@ router.patch("/seller-applications/:userId", handleSellerApplication);
 
 router.get("/products", getProducts);
 router.patch("/products/:id/status", changeProductStatus);
+router.delete("/products/:id", deleteProduct);
 
+router.get("/orders", getOrders);
+router.get("/payments", getPayments);
+
+router.get("/reviews", getReviews);
 router.patch("/reviews/:id/moderate", moderateReview);
 
 export default router;

@@ -173,6 +173,66 @@ export const changeProductStatus = async (
   }
 };
 
+export const deleteProduct = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const deleted = await adminService.deleteProduct(getParam(req.params.id));
+    if (!deleted) {
+      res.status(404).json({ success: false, message: "Product not found" });
+      return;
+    }
+    res.json({ success: true, data: deleted });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getOrders = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const status =
+      typeof req.query.status === "string" ? req.query.status : undefined;
+    const data = await adminService.listOrders(status);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getPayments = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const status =
+      typeof req.query.status === "string" ? req.query.status : undefined;
+    const data = await adminService.listPayments(status);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getReviews = async (
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const data = await adminService.listReviews();
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const moderateReview = async (
   req: AuthenticatedRequest,
   res: Response,

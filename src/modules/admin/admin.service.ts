@@ -174,6 +174,44 @@ export const updateProductStatus = async (
     );
 };
 
+export const deleteProduct = async (productId: string) => {
+  if (!ObjectId.isValid(productId)) return null;
+
+  return getDB()
+    .collection("products")
+    .findOneAndDelete({ _id: new ObjectId(productId) });
+};
+
+export const listOrders = async (status?: string) => {
+  const filter: Record<string, unknown> = {};
+  if (status) filter.orderStatus = status;
+
+  return getDB()
+    .collection("orders")
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .toArray();
+};
+
+export const listPayments = async (status?: string) => {
+  const filter: Record<string, unknown> = {};
+  if (status) filter.status = status;
+
+  return getDB()
+    .collection("payments")
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .toArray();
+};
+
+export const listReviews = async () => {
+  return getDB()
+    .collection("reviews")
+    .find({})
+    .sort({ createdAt: -1 })
+    .toArray();
+};
+
 export const moderateReview = async (
   reviewId: string,
   isRemovedByAdmin: boolean,
