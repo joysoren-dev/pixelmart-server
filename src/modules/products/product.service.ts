@@ -147,8 +147,9 @@ export const createProduct = async (
     stock: input.stock,
     category: input.category.trim(),
     fileType: input.fileType?.trim().toLowerCase(),
-    tags: input.tags?.map((t) => t.trim()).filter(Boolean) ?? [],
+    tags: input.tags?.map((t: string) => t.trim()).filter(Boolean) ?? [],
     imageUrl: input.imageUrl?.trim(),
+    downloadUrl: input.downloadUrl?.trim(),
     status: "pending",
     totalSales: 0,
     averageRating: 0,
@@ -199,6 +200,8 @@ export const updateProduct = async (
   if (input.tags !== undefined) updateFields.tags = input.tags;
   if (input.imageUrl !== undefined)
     updateFields.imageUrl = input.imageUrl.trim();
+  if (input.downloadUrl !== undefined)
+    updateFields.downloadUrl = input.downloadUrl.trim();
 
   if (role !== "admin") {
     updateFields.status = "pending";
