@@ -56,12 +56,13 @@ export const downloadPurchasedProduct = async (
   try {
     const id = getParam(req.params.id);
     const productId = getParam(req.params.productId);
-    const allowed = await orderService.verifyProductPurchase(
+    const data = await orderService.getPurchasedProductDownload(
       id,
       productId,
       req.user!.id,
     );
-    if (!allowed) {
+
+    if (!data) {
       res.status(403).json({
         success: false,
         message: "Forbidden: purchase not verified for this product",
@@ -71,8 +72,12 @@ export const downloadPurchasedProduct = async (
 
     res.json({
       success: true,
-      message: "Download authorized",
-      data: { orderId: id, productId },
+      message: data.downloadUrl
+        ? "Download authorized"
+        : "Download authorized (no file URL configured on product)",
+      url: data.downloadUrl ?? undefined,
+      downloadUrl: data.downloadUrl ?? undefined,
+      data,
     });
   } catch (error) {
     next(error);

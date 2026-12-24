@@ -87,3 +87,33 @@ export const verifyProductPurchase = async (
   if (!order) return false;
   return order.items.some((item) => item.productId === productId);
 };
+
+export const getPurchasedProductDownload = async (
+  orderId: string,
+  productId: string,
+  buyerId: string,
+) => {
+  const allowed = await verifyProductPurchase(orderId, productId, buyerId);
+  if (!allowed) return null;
+
+  const productsCol = getDB().collection("products");
+  const filter = ObjectId.isValid(productId)
+    ? { _id: new ObjectId(productId) }
+    : ({ _id: productId } as unknown as Record<string, unknown>);
+
+  const product = await productsCol.findOne(filter as Record<string, never>);
+  const record = product as Record<string, unknown> | null;
+
+  const downloadUrl =
+    (typeof record?.downloadUrl === "string" && record.downloadUrl) ||
+    (typeof record?.fileUrl === "string" && record.fileUrl) ||
+    (typeof record?.assetUrl === "string" && record.assetUrl) ||
+    (typeof record?.thumbnail === "string" && record.thumbnail) ||
+    null;
+
+  return {
+    orderId,
+    productId,
+    downloadUrl,
+  };
+};
