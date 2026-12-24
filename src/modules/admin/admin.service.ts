@@ -73,12 +73,12 @@ export const listUsers = async (role?: string, status?: string) => {
 };
 
 export const listSellerApplications = async (status?: string) => {
-  const filter: Record<string, unknown> = {
-    sellerApplication: { $exists: true },
-  };
-  if (status && status !== "all") {
-    filter["sellerApplication.status"] = status;
-  }
+  const filter: Record<string, unknown> =
+    status && status !== "all"
+      ? { "sellerApplication.status": status }
+      : {
+          $or: [{ sellerApplication: { $exists: true } }, { role: "seller" }],
+        };
 
   return getDB()
     .collection(USER_COLLECTION)
