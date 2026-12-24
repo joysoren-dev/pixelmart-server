@@ -111,6 +111,7 @@ export const createProduct = async (
       fileType,
       tags,
       imageUrl,
+      downloadUrl,
     } = req.body ?? {};
 
     if (
@@ -141,6 +142,7 @@ export const createProduct = async (
         fileType,
         tags,
         imageUrl,
+        downloadUrl,
       },
       req.user!.id,
     );
