@@ -9,7 +9,10 @@ export const getMe = async (
   next: NextFunction,
 ) => {
   try {
-    const user = await userService.getCurrentUser(req.user!.id);
+    const user = await userService.getCurrentUser(
+      req.user!.id,
+      req.user?.email,
+    );
     if (!user) {
       res.status(404).json({ success: false, message: "User not found" });
       return;
@@ -27,12 +30,11 @@ export const updateMe = async (
 ) => {
   try {
     const { name, image, phone, bio } = req.body ?? {};
-    const updated = await userService.updateCurrentUser(req.user!.id, {
-      name,
-      image,
-      phone,
-      bio,
-    });
+    const updated = await userService.updateCurrentUser(
+      req.user!.id,
+      { name, image, phone, bio },
+      req.user?.email,
+    );
     res.json({ success: true, data: updated });
   } catch (error) {
     next(error);
@@ -54,11 +56,11 @@ export const becomeSeller = async (
       return;
     }
 
-    const updated = await userService.submitSellerApplication(req.user!.id, {
-      storeName,
-      storeDescription,
-      portfolioUrl,
-    });
+    const updated = await userService.submitSellerApplication(
+      req.user!.id,
+      { storeName, storeDescription, portfolioUrl },
+      req.user?.email,
+    );
     res.status(201).json({ success: true, data: updated?.sellerApplication });
   } catch (error) {
     next(error);
@@ -71,9 +73,16 @@ export const toggleWishlist = async (
   next: NextFunction,
 ) => {
   try {
+    const productId = getParam(req.params.productId)?.trim();
+    if (!productId) {
+      res.status(400).json({ success: false, message: "Invalid productId" });
+      return;
+    }
+
     const result = await userService.toggleWishlist(
       req.user!.id,
-      getParam(req.params.productId),
+      productId,
+      req.user?.email,
     );
     if (!result) {
       res
@@ -93,7 +102,10 @@ export const getWishlist = async (
   next: NextFunction,
 ) => {
   try {
-    const items = await userService.getWishlistProducts(req.user!.id);
+    const items = await userService.getWishlistProducts(
+      req.user!.id,
+      req.user?.email,
+    );
     res.json({ success: true, data: items });
   } catch (error) {
     next(error);
@@ -115,6 +127,7 @@ export const requestVerification = async (
     const updated = await userService.submitSellerVerification(
       req.user!.id,
       details,
+      req.user?.email,
     );
     res.status(201).json({ success: true, data: updated?.sellerVerification });
   } catch (error) {

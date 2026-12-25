@@ -2,19 +2,39 @@ import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db";
 import { BecomeSellerInput, UpdateProfileInput } from "./users.types";
 
-const getUsersCollection = () => getDB().collection("users");
+const getUsersCollection = () => getDB().collection("user");
 const getProductsCollection = () => getDB().collection("products");
 
-const buildUserFilter = (userId: string) =>
-  ObjectId.isValid(userId)
-    ? ({ $or: [{ _id: new ObjectId(userId) }, { id: userId }] } as Record<
-        string,
-        unknown
-      >)
-    : ({ id: userId } as Record<string, unknown>);
+const buildUserFilter = (userId: string): Record<string, unknown> => {
+  const cleanId = String(userId || "").trim();
+  if (!cleanId) return { _id: null };
 
-export const getCurrentUser = async (userId: string) => {
-  return getUsersCollection().findOne(buildUserFilter(userId));
+  if (ObjectId.isValid(cleanId)) {
+    return {
+      $or: [{ _id: new ObjectId(cleanId) }, { _id: cleanId }, { id: cleanId }],
+    };
+  }
+
+  return {
+    $or: [{ _id: cleanId }, { id: cleanId }],
+  };
+};
+
+export const getCurrentUser = async (userId: string, email?: string) => {
+  const byId = await getUsersCollection().findOne(buildUserFilter(userId));
+  if (byId) return byId;
+
+  const cleanEmail = String(email || "")
+    .trim()
+    .toLowerCase();
+  if (!cleanEmail) return null;
+
+  return getUsersCollection().findOne({
+    email: {
+      $regex: `^${cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+      $options: "i",
+    },
+  });
 };
 
 export const updateCurrentUser = async (
@@ -56,44 +76,70 @@ export const submitSellerApplication = async (
   );
 };
 
-export const toggleWishlist = async (userId: string, productId: string) => {
-  if (!ObjectId.isValid(productId)) return null;
+export const toggleWishlist = async (
+  userId: string,
+  productId: string,
+  userEmail?: string,
+) => {
+  const cleanProductId = String(productId || "").trim();
+  if (!ObjectId.isValid(cleanProductId)) return null;
 
-  const user = await getCurrentUser(userId);
+  const user = await getCurrentUser(userId, userEmail);
   if (!user) return null;
+
+  const productObjectId = new ObjectId(cleanProductId);
+  const existingProduct = await getProductsCollection().findOne(
+    { _id: productObjectId },
+    { projection: { _id: 1 } },
+  );
+  if (!existingProduct) return null;
 
   const currentWishlist: string[] = Array.isArray(user.wishlist)
     ? user.wishlist.map((id: unknown) => String(id))
     : [];
 
-  const exists = currentWishlist.includes(productId);
+  const exists = currentWishlist.includes(cleanProductId);
+  const userFilter = {
+    _id: user._id,
+  } as Record<string, unknown>;
+
   const updated = await getUsersCollection().findOneAndUpdate(
-    buildUserFilter(userId),
+    userFilter,
     exists
       ? ({
-          $pull: { wishlist: productId },
+          $pull: { wishlist: { $in: [cleanProductId, productObjectId] } },
           $set: { updatedAt: new Date() },
         } as Record<string, unknown>)
       : ({
-          $addToSet: { wishlist: productId },
+          $addToSet: { wishlist: cleanProductId },
           $set: { updatedAt: new Date() },
         } as Record<string, unknown>),
     { returnDocument: "after" },
   );
 
+  const nextWishlist = Array.isArray(updated?.wishlist)
+    ? updated.wishlist.map((id: unknown) => String(id))
+    : [];
+
   return {
     wishlisted: !exists,
-    wishlist: updated?.wishlist ?? [],
+    wishlist: nextWishlist,
   };
 };
 
-export const getWishlistProducts = async (userId: string) => {
-  const user = await getCurrentUser(userId);
-  const ids: string[] = Array.isArray(user?.wishlist) ? user.wishlist : [];
+export const getWishlistProducts = async (
+  userId: string,
+  userEmail?: string,
+) => {
+  const user = await getCurrentUser(userId, userEmail);
+  const ids: string[] = Array.isArray(user?.wishlist)
+    ? user.wishlist.map((id: unknown) => String(id))
+    : [];
 
-  const objectIds = ids
-    .filter((id) => ObjectId.isValid(id))
-    .map((id) => new ObjectId(id));
+  const objectIds = Array.from(
+    new Set(ids.filter((id) => ObjectId.isValid(id))),
+  ).map((id) => new ObjectId(id));
+
   if (objectIds.length === 0) return [];
 
   return getProductsCollection()
