@@ -30,11 +30,12 @@ export const updateMe = async (
 ) => {
   try {
     const { name, image, phone, bio } = req.body ?? {};
-    const updated = await userService.updateCurrentUser(
-      req.user!.id,
-      { name, image, phone, bio },
-      req.user?.email,
-    );
+    const updated = await userService.updateCurrentUser(req.user!.id, {
+      name,
+      image,
+      phone,
+      bio,
+    });
     res.json({ success: true, data: updated });
   } catch (error) {
     next(error);
@@ -56,11 +57,11 @@ export const becomeSeller = async (
       return;
     }
 
-    const updated = await userService.submitSellerApplication(
-      req.user!.id,
-      { storeName, storeDescription, portfolioUrl },
-      req.user?.email,
-    );
+    const updated = await userService.submitSellerApplication(req.user!.id, {
+      storeName,
+      storeDescription,
+      portfolioUrl,
+    });
     res.status(201).json({ success: true, data: updated?.sellerApplication });
   } catch (error) {
     next(error);
@@ -127,7 +128,6 @@ export const requestVerification = async (
     const updated = await userService.submitSellerVerification(
       req.user!.id,
       details,
-      req.user?.email,
     );
     res.status(201).json({ success: true, data: updated?.sellerVerification });
   } catch (error) {
