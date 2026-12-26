@@ -64,12 +64,15 @@ export const createReview = async (
 ) => {
   try {
     const { productId, rating, comment } = req.body ?? {};
+    const cleanComment = typeof comment === "string" ? comment.trim() : "";
+
     if (
       !productId ||
       typeof rating !== "number" ||
+      Number.isNaN(rating) ||
       rating < 1 ||
       rating > 5 ||
-      !comment
+      !cleanComment
     ) {
       res.status(400).json({
         success: false,
@@ -79,9 +82,9 @@ export const createReview = async (
     }
 
     const data = await reviewService.createReview(req.user!.id, {
-      productId,
+      productId: String(productId).trim(),
       rating,
-      comment,
+      comment: cleanComment,
     });
     res.status(201).json({ success: true, data });
   } catch (error) {
@@ -95,11 +98,43 @@ export const updateReview = async (
   next: NextFunction,
 ) => {
   try {
+    const { rating, comment } = req.body ?? {};
+    const payload: { rating?: number; comment?: string } = {};
+
+    if (rating !== undefined) {
+      if (
+        typeof rating !== "number" ||
+        Number.isNaN(rating) ||
+        rating < 1 ||
+        rating > 5
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "rating must be a number between 1 and 5",
+        });
+        return;
+      }
+      payload.rating = rating;
+    }
+
+    if (comment !== undefined) {
+      const cleanComment = typeof comment === "string" ? comment.trim() : "";
+      if (!cleanComment) {
+        res.status(400).json({
+          success: false,
+          message: "comment cannot be empty",
+        });
+        return;
+      }
+      payload.comment = cleanComment;
+    }
+
     const result = await reviewService.updateReview(
       getParam(req.params.id),
       req.user!.id,
-      req.body ?? {},
+      payload,
     );
+
     if (result.status === "not_found") {
       res.status(404).json({ success: false, message: "Review not found" });
       return;
@@ -110,6 +145,14 @@ export const updateReview = async (
         .json({ success: false, message: "Forbidden: not review owner" });
       return;
     }
+    if (result.status === "removed") {
+      res.status(400).json({
+        success: false,
+        message: "Cannot edit a review removed by admin",
+      });
+      return;
+    }
+
     res.json({ success: true, data: result.data });
   } catch (error) {
     next(error);

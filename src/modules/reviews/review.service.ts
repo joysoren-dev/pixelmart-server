@@ -45,10 +45,39 @@ export const getProductReviews = async (productId: string) => {
 };
 
 export const getBuyerReviews = async (buyerId: string) => {
-  return getReviewsCollection()
+  const reviews = await getReviewsCollection()
     .find({ buyerId })
     .sort({ createdAt: -1 })
     .toArray();
+
+  const productIds = Array.from(
+    new Set(
+      reviews
+        .map((r) => String(r.productId || ""))
+        .filter((id) => ObjectId.isValid(id)),
+    ),
+  ).map((id) => new ObjectId(id));
+
+  if (productIds.length === 0) return reviews;
+
+  const products = await getProductsCollection()
+    .find({ _id: { $in: productIds } })
+    .project({ name: 1, title: 1 })
+    .toArray();
+
+  const nameMap = new Map<string, string>();
+  for (const p of products) {
+    const raw = p as unknown as Record<string, unknown>;
+    nameMap.set(
+      String(p._id),
+      String(raw.name || raw.title || "Digital Asset"),
+    );
+  }
+
+  return reviews.map((r) => ({
+    ...r,
+    productName: nameMap.get(String(r.productId)) || "Digital Asset",
+  }));
 };
 
 export const getSellerProductReviews = async (sellerId: string) => {
@@ -70,7 +99,8 @@ export const createReview = async (
   buyerId: string,
   input: CreateReviewInput,
 ) => {
-  if (!ObjectId.isValid(input.productId)) {
+  const cleanProductId = String(input.productId || "").trim();
+  if (!ObjectId.isValid(cleanProductId)) {
     const err = new Error("Invalid productId") as Error & {
       statusCode?: number;
     };
@@ -79,7 +109,7 @@ export const createReview = async (
   }
 
   const product = await getProductsCollection().findOne({
-    _id: new ObjectId(input.productId),
+    _id: new ObjectId(cleanProductId),
   });
   if (!product) {
     const err = new Error("Product not found") as Error & {
@@ -89,7 +119,8 @@ export const createReview = async (
     throw err;
   }
 
-  const ownerId = String(product.sellerId || product.createdBy || "");
+  const productRaw = product as unknown as Record<string, unknown>;
+  const ownerId = String(productRaw.sellerId || productRaw.createdBy || "");
   if (ownerId === buyerId) {
     const err = new Error("Cannot review your own product") as Error & {
       statusCode?: number;
@@ -100,8 +131,8 @@ export const createReview = async (
 
   const purchased = await getOrdersCollection().findOne({
     buyerId,
-    orderStatus: "completed",
-    "items.productId": input.productId,
+    $or: [{ orderStatus: "completed" }, { paymentStatus: "paid" }],
+    "items.productId": { $in: [cleanProductId, new ObjectId(cleanProductId)] },
   });
   if (!purchased) {
     const err = new Error(
@@ -114,7 +145,7 @@ export const createReview = async (
   }
 
   const duplicate = await getReviewsCollection().findOne({
-    productId: input.productId,
+    productId: cleanProductId,
     buyerId,
   });
   if (duplicate) {
@@ -127,7 +158,7 @@ export const createReview = async (
 
   const now = new Date();
   const doc: Omit<Review, "_id"> = {
-    productId: input.productId,
+    productId: cleanProductId,
     buyerId,
     rating: input.rating,
     comment: input.comment.trim(),
@@ -137,8 +168,12 @@ export const createReview = async (
   };
 
   const result = await getReviewsCollection().insertOne(doc as Review);
-  await recalculateProductRating(input.productId);
-  return { _id: result.insertedId, ...doc };
+  await recalculateProductRating(cleanProductId);
+  return {
+    _id: result.insertedId,
+    ...doc,
+    productName: String(productRaw.name || productRaw.title || "Digital Asset"),
+  };
 };
 
 export const updateReview = async (
@@ -153,6 +188,7 @@ export const updateReview = async (
   });
   if (!existing) return { status: "not_found" as const };
   if (existing.buyerId !== buyerId) return { status: "forbidden" as const };
+  if (existing.isRemovedByAdmin) return { status: "removed" as const };
 
   const updateFields: Partial<Review> & { updatedAt: Date } = {
     updatedAt: new Date(),
