@@ -158,6 +158,17 @@ export const changeProductStatus = async (
       return;
     }
 
+    if (
+      status === "rejected" &&
+      (!rejectionReason || !String(rejectionReason).trim())
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "rejectionReason is required when rejecting a product",
+      });
+      return;
+    }
+
     const updated = await adminService.updateProductStatus(
       getParam(req.params.id),
       status,

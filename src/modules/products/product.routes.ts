@@ -3,6 +3,7 @@ import { requireAuth } from "../../middlewares/requireAuth";
 import { verifyActiveUser } from "../../middlewares/verifyActiveUser";
 import { verifyRole } from "../../middlewares/verifyRole";
 import {
+  archiveProduct,
   createProduct,
   deleteProduct,
   getFeaturedProducts,
@@ -35,6 +36,13 @@ router.post(
   verifyActiveUser,
   verifyRole("seller", "admin"),
   createProduct,
+);
+router.patch(
+  "/:id/archive",
+  requireAuth,
+  verifyActiveUser,
+  verifyRole("seller", "admin"),
+  archiveProduct,
 );
 router.patch(
   "/:id",

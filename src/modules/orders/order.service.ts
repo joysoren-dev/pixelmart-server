@@ -4,13 +4,21 @@ import { Order, OrderItem } from "./order.types";
 
 const getOrdersCollection = () => getDB().collection<Order>("orders");
 
+function toNum(val: unknown): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export const getBuyerPurchases = async (
   buyerId: string,
   page = 1,
   limit = 10,
 ) => {
-  const safePage = Math.max(1, page);
-  const safeLimit = Math.min(50, Math.max(1, limit));
+  const safePage = Math.max(1, Number.isFinite(page) ? Math.floor(page) : 1);
+  const safeLimit = Math.min(
+    50,
+    Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 10),
+  );
   const skip = (safePage - 1) * safeLimit;
 
   const col = getOrdersCollection();
@@ -37,16 +45,23 @@ export const getBuyerPurchases = async (
 
 export const getSellerSales = async (sellerId: string) => {
   const orders = await getOrdersCollection()
-    .find({ orderStatus: "completed", "items.sellerId": sellerId })
+    .find({
+      $or: [{ orderStatus: "completed" }, { paymentStatus: "paid" }],
+      "items.sellerId": sellerId,
+    } as Record<string, unknown>)
     .sort({ createdAt: -1 })
     .toArray();
 
   const sales: Array<OrderItem & { orderId: string; purchasedAt: Date }> = [];
   for (const order of orders) {
-    for (const item of order.items) {
-      if (item.sellerId === sellerId) {
+    const items = Array.isArray(order.items) ? order.items : [];
+    for (const item of items) {
+      if (String(item.sellerId) === sellerId) {
         sales.push({
           ...item,
+          grossSale: toNum(item.grossSale),
+          commission: toNum(item.commission),
+          netEarnings: toNum(item.netEarnings),
           orderId: String(order._id),
           purchasedAt: order.createdAt,
         });
@@ -59,9 +74,9 @@ export const getSellerSales = async (sellerId: string) => {
 
 export const getSellerEarnings = async (sellerId: string) => {
   const sales = await getSellerSales(sellerId);
-  const gross = sales.reduce((sum, s) => sum + s.grossSale, 0);
-  const commission = sales.reduce((sum, s) => sum + s.commission, 0);
-  const net = sales.reduce((sum, s) => sum + s.netEarnings, 0);
+  const gross = sales.reduce((sum, s) => sum + toNum(s.grossSale), 0);
+  const commission = sales.reduce((sum, s) => sum + toNum(s.commission), 0);
+  const net = sales.reduce((sum, s) => sum + toNum(s.netEarnings), 0);
 
   return {
     totalSalesCount: sales.length,
@@ -81,11 +96,13 @@ export const verifyProductPurchase = async (
   const order = await getOrdersCollection().findOne({
     _id: new ObjectId(orderId) as unknown as string,
     buyerId,
-    orderStatus: "completed",
-  });
+    $or: [{ orderStatus: "completed" }, { paymentStatus: "paid" }],
+  } as Record<string, unknown>);
 
   if (!order) return false;
-  return order.items.some((item) => item.productId === productId);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const targetId = String(productId).trim();
+  return items.some((item) => String(item.productId) === targetId);
 };
 
 export const getPurchasedProductDownload = async (
@@ -105,15 +122,20 @@ export const getPurchasedProductDownload = async (
   const record = product as Record<string, unknown> | null;
 
   const downloadUrl =
-    (typeof record?.downloadUrl === "string" && record.downloadUrl) ||
-    (typeof record?.fileUrl === "string" && record.fileUrl) ||
-    (typeof record?.assetUrl === "string" && record.assetUrl) ||
-    (typeof record?.thumbnail === "string" && record.thumbnail) ||
+    (typeof record?.downloadUrl === "string" && record.downloadUrl.trim()) ||
+    (typeof record?.fileUrl === "string" && record.fileUrl.trim()) ||
+    (typeof record?.assetUrl === "string" && record.assetUrl.trim()) ||
     null;
+
+  const fileStorageKey =
+    typeof record?.fileStorageKey === "string" && record.fileStorageKey.trim()
+      ? record.fileStorageKey.trim()
+      : null;
 
   return {
     orderId,
     productId,
     downloadUrl,
+    fileStorageKey,
   };
 };

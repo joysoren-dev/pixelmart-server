@@ -26,9 +26,16 @@ export const verifyActiveUser = async (
     const userDoc = await db
       .collection("user")
       .findOne(filter as Record<string, unknown>);
-    const status =
-      (userDoc?.status as string | undefined) ?? req.user?.status ?? "active";
 
+    if (!userDoc) {
+      res.status(401).json({
+        success: false,
+        message: "Unauthorized: user account not found",
+      });
+      return;
+    }
+
+    const status = String(userDoc.status ?? "active").toLowerCase();
     if (status === "blocked") {
       res.status(403).json({
         success: false,
@@ -37,9 +44,13 @@ export const verifyActiveUser = async (
       return;
     }
 
+    const normalizedRole = String(userDoc.role ?? req.user?.role ?? "buyer")
+      .trim()
+      .toLowerCase();
+
     req.user = {
       ...req.user!,
-      role: (userDoc?.role as string | undefined) ?? req.user?.role ?? "buyer",
+      role: normalizedRole,
       status,
     };
 

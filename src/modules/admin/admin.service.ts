@@ -159,8 +159,9 @@ export const updateProductStatus = async (
     updatedAt: new Date(),
   };
 
-  if (status === "rejected" && rejectionReason) {
-    updateFields.rejectionReason = rejectionReason.trim();
+  if (status === "rejected") {
+    updateFields.rejectionReason =
+      rejectionReason?.trim() || "Rejected by admin";
   } else if (status === "approved") {
     updateFields.rejectionReason = undefined;
   }
@@ -195,7 +196,9 @@ export const listOrders = async (status?: string) => {
 
 export const listPayments = async (status?: string) => {
   const filter: Record<string, unknown> = {};
-  if (status) filter.status = status;
+  if (status) {
+    filter.$or = [{ paymentStatus: status }, { status }];
+  }
 
   return getDB()
     .collection("payments")
@@ -226,7 +229,9 @@ export const moderateReview = async (
       {
         $set: {
           isRemovedByAdmin,
-          moderationReason: moderationReason?.trim() ?? "",
+          moderationReason: isRemovedByAdmin
+            ? (moderationReason?.trim() ?? "")
+            : "",
           updatedAt: new Date(),
         },
       },

@@ -6,6 +6,11 @@ import { CreateCheckoutInput } from "./payment.types";
 
 const COMMISSION_RATE = 0.1;
 
+function toNum(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 export const createCheckoutSession = async (
   buyerId: string,
   input: CreateCheckoutInput,
@@ -16,12 +21,14 @@ export const createCheckoutSession = async (
   const ordersCol = db.collection<Order>("orders");
   const paymentsCol = db.collection("payments");
 
-  const productIds = input.items
-    .map((i) => i.productId)
-    .filter((id) => ObjectId.isValid(id))
-    .map((id) => new ObjectId(id));
+  const normalizedInputs = input.items
+    .map((i) => ({
+      productId: String(i.productId || "").trim(),
+      quantity: Math.max(1, Math.min(20, Math.floor(toNum(i.quantity, 1)))),
+    }))
+    .filter((i) => ObjectId.isValid(i.productId));
 
-  if (productIds.length === 0) {
+  if (normalizedInputs.length === 0) {
     const err = new Error("Valid cart items are required") as Error & {
       statusCode?: number;
     };
@@ -29,11 +36,15 @@ export const createCheckoutSession = async (
     throw err;
   }
 
+  const uniqueIds = Array.from(
+    new Set(normalizedInputs.map((i) => i.productId)),
+  ).map((id) => new ObjectId(id));
+
   const products = await productsCol
-    .find({ _id: { $in: productIds }, status: "approved" })
+    .find({ _id: { $in: uniqueIds }, status: "approved" })
     .toArray();
 
-  if (products.length !== productIds.length) {
+  if (products.length !== uniqueIds.length) {
     const err = new Error("One or more products are unavailable") as Error & {
       statusCode?: number;
     };
@@ -41,23 +52,35 @@ export const createCheckoutSession = async (
     throw err;
   }
 
-  const items: OrderItem[] = products.map((p) => {
+  const productMap = new Map(products.map((p) => [String(p._id), p]));
+
+  const items: OrderItem[] = normalizedInputs.map((reqItem) => {
+    const p = productMap.get(reqItem.productId)!;
+    const raw = p as unknown as Record<string, unknown>;
+    const regularPrice = toNum(raw.price ?? raw.regularPrice, 0);
+    const discountRaw = raw.discountPrice ?? raw.salePrice;
+    const discountPrice =
+      discountRaw !== undefined && discountRaw !== null && discountRaw !== ""
+        ? toNum(discountRaw, 0)
+        : undefined;
+
     const unitPrice =
-      typeof p.discountPrice === "number" &&
-      p.discountPrice > 0 &&
-      p.discountPrice < p.price
-        ? p.discountPrice
-        : Number(p.price);
-    const grossSale = Number(unitPrice.toFixed(2));
+      typeof discountPrice === "number" &&
+      discountPrice > 0 &&
+      discountPrice < regularPrice
+        ? discountPrice
+        : regularPrice;
+
+    const grossSale = Number((unitPrice * reqItem.quantity).toFixed(2));
     const commission = Number((grossSale * COMMISSION_RATE).toFixed(2));
     const netEarnings = Number((grossSale - commission).toFixed(2));
 
     return {
       productId: String(p._id),
-      sellerId: String(p.sellerId || p.createdBy || ""),
-      title: String(p.title || p.name || "Digital Product"),
-      price: Number(p.price),
-      discountPrice: p.discountPrice,
+      sellerId: String(raw.sellerId || raw.createdBy || ""),
+      title: String(raw.title || raw.name || "Digital Product"),
+      price: regularPrice,
+      discountPrice,
       grossSale,
       commission,
       netEarnings,
@@ -65,7 +88,7 @@ export const createCheckoutSession = async (
   });
 
   const subtotal = Number(
-    items.reduce((sum, i) => sum + i.grossSale, 0).toFixed(2),
+    items.reduce((sum, i) => sum + toNum(i.grossSale, 0), 0).toFixed(2),
   );
   let discountAmount = 0;
   let appliedCoupon: Order["appliedCoupon"] | undefined;
@@ -73,19 +96,51 @@ export const createCheckoutSession = async (
   if (input.couponCode?.trim()) {
     const code = input.couponCode.trim().toUpperCase();
     const coupon = await couponsCol.findOne({ code, isActive: true });
-    if (coupon) {
-      discountAmount =
-        coupon.discountType === "percentage"
-          ? Number(((subtotal * Number(coupon.discountValue)) / 100).toFixed(2))
-          : Number(coupon.discountValue);
-      discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
-      appliedCoupon = {
-        code,
-        discountType: coupon.discountType,
-        discountValue: Number(coupon.discountValue),
-        discountAmount,
+
+    if (!coupon) {
+      const err = new Error("Invalid or inactive coupon code") as Error & {
+        statusCode?: number;
       };
+      err.statusCode = 400;
+      throw err;
     }
+
+    const expiresAt = coupon.expiresAt ? new Date(coupon.expiresAt) : null;
+    if (
+      expiresAt &&
+      !Number.isNaN(expiresAt.getTime()) &&
+      expiresAt < new Date()
+    ) {
+      const err = new Error("Coupon has expired") as Error & {
+        statusCode?: number;
+      };
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const usageLimit =
+      typeof coupon.usageLimit === "number" ? coupon.usageLimit : null;
+    const usedCount = toNum(coupon.usedCount, 0);
+    if (usageLimit !== null && usedCount >= usageLimit) {
+      const err = new Error("Coupon usage limit reached") as Error & {
+        statusCode?: number;
+      };
+      err.statusCode = 400;
+      throw err;
+    }
+
+    discountAmount =
+      coupon.discountType === "percentage"
+        ? Number(((subtotal * toNum(coupon.discountValue, 0)) / 100).toFixed(2))
+        : toNum(coupon.discountValue, 0);
+
+    discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
+    appliedCoupon = {
+      code,
+      discountType: coupon.discountType === "fixed" ? "fixed" : "percentage",
+      discountValue: toNum(coupon.discountValue, 0),
+      discountAmount,
+    };
   }
 
   const finalAmount = Number(
@@ -173,10 +228,21 @@ export const verifyCheckoutSession = async (
     throw err;
   }
 
+  if (session.metadata?.buyerId && session.metadata.buyerId !== buyerId) {
+    const err = new Error(
+      "Forbidden: session does not belong to user",
+    ) as Error & {
+      statusCode?: number;
+    };
+    err.statusCode = 403;
+    throw err;
+  }
+
   const db = getDB();
   const ordersCol = db.collection<Order>("orders");
   const paymentsCol = db.collection("payments");
   const productsCol = db.collection("products");
+  const couponsCol = db.collection("coupons");
 
   const order = await ordersCol.findOne({
     _id: new ObjectId(orderId) as unknown as Order["_id"],
@@ -193,7 +259,13 @@ export const verifyCheckoutSession = async (
     const now = new Date();
     await ordersCol.updateOne(
       { _id: new ObjectId(orderId) as unknown as Order["_id"] },
-      { $set: { orderStatus: "completed", updatedAt: now } },
+      {
+        $set: {
+          orderStatus: "completed",
+          paymentStatus: "paid",
+          updatedAt: now,
+        } as Partial<Order>,
+      },
     );
 
     await paymentsCol.updateOne(
@@ -210,7 +282,15 @@ export const verifyCheckoutSession = async (
       },
     );
 
-    for (const item of order.items) {
+    if (order.appliedCoupon?.code) {
+      await couponsCol.updateOne(
+        { code: order.appliedCoupon.code },
+        { $inc: { usedCount: 1 } },
+      );
+    }
+
+    const orderItems = Array.isArray(order.items) ? order.items : [];
+    for (const item of orderItems) {
       if (ObjectId.isValid(item.productId)) {
         await productsCol.updateOne(
           { _id: new ObjectId(item.productId) },

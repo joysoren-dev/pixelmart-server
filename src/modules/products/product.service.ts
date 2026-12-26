@@ -4,6 +4,7 @@ import {
   CreateProductInput,
   Product,
   ProductQuery,
+  ProductStatus,
   UpdateProductInput,
 } from "./product.type";
 
@@ -16,6 +17,11 @@ const toSlug = (text: string): string =>
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-");
+
+function toFiniteNumber(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
 
 export const listProducts = async (query: ProductQuery = {}) => {
   const filter: Filter<Product> = { status: "approved" };
@@ -43,16 +49,16 @@ export const listProducts = async (query: ProductQuery = {}) => {
     filter.fileType = query.fileType.trim().toLowerCase();
   }
 
-  if (query.rating !== undefined && !Number.isNaN(query.rating)) {
+  if (query.rating !== undefined && Number.isFinite(query.rating)) {
     filter.averageRating = { $gte: query.rating };
   }
 
   if (query.minPrice !== undefined || query.maxPrice !== undefined) {
     const priceFilter: Record<string, number> = {};
-    if (query.minPrice !== undefined && !Number.isNaN(query.minPrice)) {
+    if (query.minPrice !== undefined && Number.isFinite(query.minPrice)) {
       priceFilter.$gte = query.minPrice;
     }
-    if (query.maxPrice !== undefined && !Number.isNaN(query.maxPrice)) {
+    if (query.maxPrice !== undefined && Number.isFinite(query.maxPrice)) {
       priceFilter.$lte = query.maxPrice;
     }
     if (Object.keys(priceFilter).length > 0) {
@@ -78,8 +84,8 @@ export const listProducts = async (query: ProductQuery = {}) => {
       sort = { createdAt: -1 };
   }
 
-  const page = Math.max(1, query.page ?? 1);
-  const limit = Math.min(50, Math.max(1, query.limit ?? 12));
+  const page = Math.max(1, toFiniteNumber(query.page, 1));
+  const limit = Math.min(50, Math.max(1, toFiniteNumber(query.limit, 12)));
   const skip = (page - 1) * limit;
 
   const col = getProductsCollection();
@@ -134,6 +140,16 @@ export const createProduct = async (
   userId: string,
 ) => {
   const now = new Date();
+  const price = Math.max(0, toFiniteNumber(input.price, 0));
+  const stock = Math.max(0, Math.floor(toFiniteNumber(input.stock, 0)));
+  const discountPrice =
+    typeof input.discountPrice === "number" &&
+    Number.isFinite(input.discountPrice) &&
+    input.discountPrice > 0 &&
+    input.discountPrice < price
+      ? input.discountPrice
+      : undefined;
+
   const doc: Omit<Product, "_id"> = {
     sellerId: userId,
     createdBy: userId,
@@ -142,9 +158,9 @@ export const createProduct = async (
     slug: `${toSlug(input.title)}-${Date.now().toString(36)}`,
     shortDescription: input.shortDescription?.trim() ?? "",
     description: input.description.trim(),
-    price: input.price,
-    discountPrice: input.discountPrice,
-    stock: input.stock,
+    price,
+    discountPrice,
+    stock,
     category: input.category.trim(),
     fileType: input.fileType?.trim().toLowerCase(),
     tags: input.tags?.map((t: string) => t.trim()).filter(Boolean) ?? [],
@@ -187,10 +203,18 @@ export const updateProduct = async (
     updateFields.shortDescription = input.shortDescription.trim();
   if (input.description !== undefined)
     updateFields.description = input.description.trim();
-  if (input.price !== undefined) updateFields.price = input.price;
+  if (input.price !== undefined)
+    updateFields.price = Math.max(
+      0,
+      toFiniteNumber(input.price, existing.price),
+    );
   if (input.discountPrice !== undefined)
     updateFields.discountPrice = input.discountPrice;
-  if (input.stock !== undefined) updateFields.stock = input.stock;
+  if (input.stock !== undefined)
+    updateFields.stock = Math.max(
+      0,
+      Math.floor(toFiniteNumber(input.stock, existing.stock)),
+    );
   if (input.category !== undefined)
     updateFields.category = input.category.trim();
   if (input.categoryId !== undefined)
@@ -211,6 +235,31 @@ export const updateProduct = async (
   const updated = await getProductsCollection().findOneAndUpdate(
     { _id: new ObjectId(id) as unknown as string },
     { $set: updateFields },
+    { returnDocument: "after" },
+  );
+
+  return { status: "ok" as const, data: updated };
+};
+
+export const archiveProduct = async (
+  id: string,
+  targetStatus: Extract<ProductStatus, "archived" | "pending">,
+  userId: string,
+  role: string,
+) => {
+  if (!ObjectId.isValid(id)) return { status: "not_found" as const };
+
+  const existing = await getProductById(id);
+  if (!existing) return { status: "not_found" as const };
+
+  const ownerId = existing.sellerId || existing.createdBy;
+  if (role !== "admin" && ownerId !== userId) {
+    return { status: "forbidden" as const };
+  }
+
+  const updated = await getProductsCollection().findOneAndUpdate(
+    { _id: new ObjectId(id) as unknown as string },
+    { $set: { status: targetStatus, updatedAt: new Date() } },
     { returnDocument: "after" },
   );
 
