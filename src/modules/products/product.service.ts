@@ -8,6 +8,8 @@ import {
   UpdateProductInput,
 } from "./product.type";
 
+export type { UpdateProductInput };
+
 const getProductsCollection = () => getDB().collection<Product>("products");
 
 const toSlug = (text: string): string =>
@@ -198,18 +200,23 @@ export const updateProduct = async (
     updatedAt: new Date(),
   };
 
+  const nextPrice =
+    input.price !== undefined
+      ? Math.max(0, toFiniteNumber(input.price, existing.price))
+      : existing.price;
+
   if (input.title !== undefined) updateFields.title = input.title.trim();
   if (input.shortDescription !== undefined)
     updateFields.shortDescription = input.shortDescription.trim();
   if (input.description !== undefined)
     updateFields.description = input.description.trim();
-  if (input.price !== undefined)
-    updateFields.price = Math.max(
-      0,
-      toFiniteNumber(input.price, existing.price),
-    );
-  if (input.discountPrice !== undefined)
-    updateFields.discountPrice = input.discountPrice;
+  if (input.price !== undefined) updateFields.price = nextPrice;
+  if (input.discountPrice !== undefined) {
+    updateFields.discountPrice =
+      input.discountPrice > 0 && input.discountPrice < nextPrice
+        ? input.discountPrice
+        : undefined;
+  }
   if (input.stock !== undefined)
     updateFields.stock = Math.max(
       0,

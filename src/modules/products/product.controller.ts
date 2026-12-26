@@ -1,7 +1,7 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../../middlewares/requireAuth";
 import * as productService from "./product.service";
-import { ProductQuery } from "./product.type";
+import { ProductQuery, UpdateProductInput } from "./product.type";
 import { getParam } from "../../utils/params";
 
 function parseOptionalNumber(raw: unknown): number | undefined {
@@ -159,16 +159,26 @@ export const createProduct = async (
         ? Number(discountPrice)
         : undefined;
 
+    if (
+      parsedDiscount !== undefined &&
+      (!Number.isFinite(parsedDiscount) ||
+        parsedDiscount < 0 ||
+        parsedDiscount >= numericPrice)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "discountPrice must be non-negative and lower than price",
+      });
+      return;
+    }
+
     const product = await productService.createProduct(
       {
         title,
         shortDescription,
         description,
         price: numericPrice,
-        discountPrice:
-          parsedDiscount !== undefined && Number.isFinite(parsedDiscount)
-            ? parsedDiscount
-            : undefined,
+        discountPrice: parsedDiscount,
         stock: Math.floor(numericStock),
         category,
         categoryId,
@@ -193,7 +203,7 @@ export const updateProduct = async (
 ) => {
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const sanitizedInput: productService.UpdateProductInput = {};
+    const sanitizedInput: UpdateProductInput = {};
 
     if (typeof body.title === "string") sanitizedInput.title = body.title;
     if (typeof body.shortDescription === "string")
