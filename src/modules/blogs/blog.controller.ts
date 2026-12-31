@@ -47,6 +47,23 @@ export async function handleListBlogs(
   }
 }
 
+export async function handleAdminListBlogs(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    const status = typeof req.query.status === "string" ? req.query.status : "";
+    const posts = await listBlogPosts({
+      status,
+      isAdmin: true,
+    });
+    return res.json({ success: true, data: posts });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to load blogs";
+    return res.status(500).json({ success: false, message });
+  }
+}
+
 export async function handleGetBlogBySlug(
   req: AuthenticatedRequest,
   res: Response,

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth } from "../../middlewares/requireAuth";
 import { verifyRole } from "../../middlewares/verifyRole";
 import {
+  handleAdminListBlogs,
   handleCreateBlog,
   handleDeleteBlog,
   handleGetBlogBySlug,
@@ -10,6 +11,14 @@ import {
 } from "./blog.controller";
 
 const router = Router();
+
+// Admin read endpoint (returns drafts + published)
+router.get(
+  "/admin/list",
+  requireAuth,
+  verifyRole("admin"),
+  handleAdminListBlogs,
+);
 
 // Public read endpoints
 router.get("/", handleListBlogs);
