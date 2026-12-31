@@ -126,11 +126,24 @@ export const createProduct = async (
       fileType,
       tags,
       imageUrl,
+      thumbnail,
       downloadUrl,
+      productType,
+      affiliateUrl,
+      status,
     } = req.body ?? {};
 
+    const isAffiliate =
+      productType === "affiliate" ||
+      (typeof affiliateUrl === "string" && affiliateUrl.trim().length > 0);
+
     const numericPrice = Number(price);
-    const numericStock = Number(stock);
+    const hasStockInput = stock !== undefined && stock !== null && stock !== "";
+    const numericStock = hasStockInput
+      ? Number(stock)
+      : isAffiliate
+        ? 999
+        : NaN;
 
     if (
       typeof title !== "string" ||
@@ -172,21 +185,34 @@ export const createProduct = async (
       return;
     }
 
+    const resolvedImageUrl =
+      typeof imageUrl === "string" && imageUrl.trim()
+        ? imageUrl.trim()
+        : typeof thumbnail === "string" && thumbnail.trim()
+          ? thumbnail.trim()
+          : undefined;
+
+    const payload = {
+      title,
+      shortDescription,
+      description,
+      price: numericPrice,
+      discountPrice: parsedDiscount,
+      stock: Math.floor(numericStock),
+      category,
+      categoryId,
+      fileType,
+      tags: Array.isArray(tags) ? tags : undefined,
+      imageUrl: resolvedImageUrl,
+      downloadUrl,
+      productType: isAffiliate ? "affiliate" : productType,
+      affiliateUrl:
+        typeof affiliateUrl === "string" ? affiliateUrl.trim() : undefined,
+      status: typeof status === "string" ? status : undefined,
+    };
+
     const product = await productService.createProduct(
-      {
-        title,
-        shortDescription,
-        description,
-        price: numericPrice,
-        discountPrice: parsedDiscount,
-        stock: Math.floor(numericStock),
-        category,
-        categoryId,
-        fileType,
-        tags: Array.isArray(tags) ? tags : undefined,
-        imageUrl,
-        downloadUrl,
-      },
+      payload as Parameters<typeof productService.createProduct>[0],
       req.user!.id,
     );
 
@@ -203,7 +229,10 @@ export const updateProduct = async (
 ) => {
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const sanitizedInput: UpdateProductInput = {};
+    const sanitizedInput: UpdateProductInput & {
+      affiliateUrl?: string;
+      productType?: string;
+    } = {};
 
     if (typeof body.title === "string") sanitizedInput.title = body.title;
     if (typeof body.shortDescription === "string")
@@ -220,6 +249,10 @@ export const updateProduct = async (
       sanitizedInput.imageUrl = body.imageUrl;
     if (typeof body.downloadUrl === "string")
       sanitizedInput.downloadUrl = body.downloadUrl;
+    if (typeof body.affiliateUrl === "string")
+      sanitizedInput.affiliateUrl = body.affiliateUrl.trim();
+    if (typeof body.productType === "string")
+      sanitizedInput.productType = body.productType;
     if (Array.isArray(body.tags))
       sanitizedInput.tags = body.tags.map((t) => String(t));
 
@@ -254,7 +287,7 @@ export const updateProduct = async (
 
     const result = await productService.updateProduct(
       getParam(req.params.id),
-      sanitizedInput,
+      sanitizedInput as UpdateProductInput,
       req.user!.id,
       req.user?.role ?? "buyer",
     );

@@ -10,6 +10,17 @@ import {
 
 export type { UpdateProductInput };
 
+type AffiliateProductInput = CreateProductInput & {
+  affiliateUrl?: string;
+  productType?: string;
+  status?: ProductStatus;
+};
+
+type AffiliateUpdateInput = UpdateProductInput & {
+  affiliateUrl?: string;
+  productType?: string;
+};
+
 const getProductsCollection = () => getDB().collection<Product>("products");
 
 const toSlug = (text: string): string =>
@@ -24,6 +35,13 @@ function toFiniteNumber(value: unknown, fallback: number): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
+
+const ALLOWED_STATUSES: ProductStatus[] = [
+  "pending",
+  "approved",
+  "rejected",
+  "archived",
+];
 
 export const listProducts = async (query: ProductQuery = {}) => {
   const filter: Filter<Product> = { status: "approved" };
@@ -138,9 +156,10 @@ export const getProductById = async (id: string) => {
 };
 
 export const createProduct = async (
-  input: CreateProductInput,
+  rawInput: CreateProductInput,
   userId: string,
 ) => {
+  const input = rawInput as AffiliateProductInput;
   const now = new Date();
   const price = Math.max(0, toFiniteNumber(input.price, 0));
   const stock = Math.max(0, Math.floor(toFiniteNumber(input.stock, 0)));
@@ -152,7 +171,21 @@ export const createProduct = async (
       ? input.discountPrice
       : undefined;
 
-  const doc: Omit<Product, "_id"> = {
+  const trimmedAffiliateUrl = input.affiliateUrl?.trim() || undefined;
+  const resolvedProductType =
+    input.productType === "affiliate" || Boolean(trimmedAffiliateUrl)
+      ? "affiliate"
+      : "native";
+
+  const requestedStatus =
+    input.status && ALLOWED_STATUSES.includes(input.status)
+      ? input.status
+      : "pending";
+
+  const doc: Omit<Product, "_id"> & {
+    affiliateUrl?: string;
+    productType?: string;
+  } = {
     sellerId: userId,
     createdBy: userId,
     categoryId: input.categoryId?.trim(),
@@ -168,7 +201,9 @@ export const createProduct = async (
     tags: input.tags?.map((t: string) => t.trim()).filter(Boolean) ?? [],
     imageUrl: input.imageUrl?.trim(),
     downloadUrl: input.downloadUrl?.trim(),
-    status: "pending",
+    affiliateUrl: trimmedAffiliateUrl,
+    productType: resolvedProductType,
+    status: requestedStatus,
     totalSales: 0,
     averageRating: 0,
     reviewCount: 0,
@@ -182,7 +217,7 @@ export const createProduct = async (
 
 export const updateProduct = async (
   id: string,
-  input: UpdateProductInput,
+  rawInput: UpdateProductInput,
   userId: string,
   role: string,
 ) => {
@@ -196,7 +231,12 @@ export const updateProduct = async (
     return { status: "forbidden" as const };
   }
 
-  const updateFields: Partial<Product> & { updatedAt: Date } = {
+  const input = rawInput as AffiliateUpdateInput;
+  const updateFields: Partial<Product> & {
+    updatedAt: Date;
+    affiliateUrl?: string;
+    productType?: string;
+  } = {
     updatedAt: new Date(),
   };
 
@@ -233,6 +273,15 @@ export const updateProduct = async (
     updateFields.imageUrl = input.imageUrl.trim();
   if (input.downloadUrl !== undefined)
     updateFields.downloadUrl = input.downloadUrl.trim();
+  if (input.affiliateUrl !== undefined) {
+    const trimmedUrl = input.affiliateUrl.trim();
+    updateFields.affiliateUrl = trimmedUrl;
+    if (trimmedUrl && !input.productType) {
+      updateFields.productType = "affiliate";
+    }
+  }
+  if (input.productType !== undefined)
+    updateFields.productType = input.productType.trim();
 
   if (role !== "admin") {
     updateFields.status = "pending";
